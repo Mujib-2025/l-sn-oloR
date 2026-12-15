@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Kirjaudu sisään</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="login-box">
+      <h1>Kirjaudu sisään</h1>
+
+      <h2>Olemassa oleva käyttäjä</h2>
+      <input type="email" id="loginEmail" placeholder="Sähköposti" />
+      <input type="password" id="loginPassword" placeholder="Salasana" />
+      <button id="loginBtn">Kirjaudu</button>
+
+      <hr />
+
+      <h2>Luo uusi opiskelija-tili</h2>
+      <input type="text" id="signupName" placeholder="Koko nimi" />
+      <input type="email" id="signupEmail" placeholder="Sähköposti" />
+      <input
+        type="password"
+        id="signupPassword"
+        placeholder="Salasana (väh. 6 merkkiä)"
+      />
+      <button id="signupBtn">Luo tili</button>
+    </div>
+
+    <script type="module">
+      import { signUpStudent, loginUser } from "./app.js";
+
+      document
+        .getElementById("loginBtn")
+        .addEventListener("click", function () {
+          const email = document.getElementById("loginEmail").value;
+          const password = document.getElementById("loginPassword").value;
+          if (!email || !password) {
+            alert("Täytä sähköposti ja salasana.");
+            return;
+          }
+          loginUser(email, password);
+        });
+
+      document
+        .getElementById("signupBtn")
+        .addEventListener("click", function () {
+          const name = document.getElementById("signupName").value;
+          const email = document.getElementById("signupEmail").value;
+          const password = document.getElementById("signupPassword").value;
+          if (!name || !email || !password) {
+            alert("Täytä kaikki kentät.");
+            return;
+          }
+          if (password.length < 6) {
+            alert("Salasanan pitää olla vähintään 6 merkkiä.");
+            return;
+          }
+          signUpStudent(email, password, name);
+        });
+    </script>
+  </body>
+</html>

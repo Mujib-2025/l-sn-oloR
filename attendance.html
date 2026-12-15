@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Läsnäoloni</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Läsnäoloni</h1>
+      <div>
+        <a href="student.html" class="button">Etusivu</a>
+        <a href="schedule.html" class="button">Lukujärjestys</a>
+        <button id="logoutBtn">Kirjaudu ulos</button>
+      </div>
+    </header>
+
+    <main>
+      <table id="attendanceTable">
+        <thead>
+          <tr>
+            <th>Kurssi</th>
+            <th>Paikalla</th>
+            <th>Yhteensä</th>
+            <th>Prosentti</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </main>
+
+    <script type="module">
+      import {
+        auth,
+        db,
+        onAuthStateChanged,
+        logoutUser,
+        collection,
+        getDocs,
+      } from "./app.js";
+
+      onAuthStateChanged(auth, function (user) {
+        if (!user) return;
+        loadAttendanceDetails(user.uid);
+      });
+
+      function loadAttendanceDetails(uid) {
+        const coursesRef = collection(db, "courses");
+        getDocs(coursesRef).then(function (courseSnap) {
+          const myCourses = [];
+
+          courseSnap.forEach(function (courseDoc) {
+            const data = courseDoc.data();
+            const ids = data.studentIds || [];
+            if (ids.indexOf(uid) !== -1) {
+              myCourses.push({
+                id: courseDoc.id,
+                name: data.name || courseDoc.id,
+              });
+            }
+          });
+
+          const tbody = document.querySelector("#attendanceTable tbody");
+          tbody.innerHTML = "";
+
+          if (myCourses.length === 0) {
+            tbody.innerHTML =
+              "<tr><td colspan='4'>Sinua ei ole lisätty millekään kurssille.</td></tr>";
+            return;
+          }
+
+          const promises = [];
+          const results = [];
+
+          myCourses.forEach(function (course) {
+            const datesRef = collection(db, "attendance", course.id, "dates");
+            const p = getDocs(datesRef).then(function (dateSnap) {
+              let total = 0;
+              let present = 0;
+              dateSnap.forEach(function (dateDoc) {
+                total = total + 1;
+                const list = dateDoc.data().presentStudents || [];
+                if (list.indexOf(uid) !== -1) {
+                  present = present + 1;
+                }
+              });
+              results.push({
+                courseName: course.name,
+                total: total,
+                present: present,
+              });
+            });
+            promises.push(p);
+          });
+
+          Promise.all(promises).then(function () {
+            results.forEach(function (r) {
+              const percent =
+                r.total === 0 ? 0 : Math.round((r.present / r.total) * 100);
+
+              const row = document.createElement("tr");
+              const cell1 = document.createElement("td");
+              cell1.textContent = r.courseName;
+              const cell2 = document.createElement("td");
+              cell2.textContent = r.present;
+              const cell3 = document.createElement("td");
+              cell3.textContent = r.total;
+              const cell4 = document.createElement("td");
+              cell4.textContent = percent + " %";
+
+              row.appendChild(cell1);
+              row.appendChild(cell2);
+              row.appendChild(cell3);
+              row.appendChild(cell4);
+              tbody.appendChild(row);
+            });
+          });
+        });
+      }
+
+      document
+        .getElementById("logoutBtn")
+        .addEventListener("click", function () {
+          logoutUser();
+        });
+    </script>
+  </body>
+</html>
