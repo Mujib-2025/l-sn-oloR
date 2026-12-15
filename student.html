@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Opiskelijan etusivu</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Tervetuloa, <span id="studentName">opiskelija</span>!</h1>
+      <div>
+        <a href="schedule.html" class="button">Lukujärjestys</a>
+        <a href="attendance.html" class="button">Läsnäolot</a>
+        <button id="logoutBtn">Kirjaudu ulos</button>
+      </div>
+    </header>
+
+    <main>
+      <section>
+        <h2>Tämän päivän lukujärjestys</h2>
+        <ul id="todaySchedule">
+          <li>Ladataan...</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Läsnäolosi</h2>
+        <p id="attendanceSummary">Lasketaan...</p>
+      </section>
+
+      <section>
+        <h2>Ilmoita poissaolosta</h2>
+        <select id="absenceCourseSelect"></select>
+        <input type="date" id="absenceDateInput" />
+        <input
+          type="text"
+          id="absenceReasonInput"
+          placeholder="Syy (esim. Sairas)"
+        />
+        <button id="absenceSubmitBtn">Lähetä ilmoitus</button>
+        <p id="absenceMessage"></p>
+      </section>
+    </main>
+
+    <script type="module">
+      import {
+        auth,
+        db,
+        onAuthStateChanged,
+        logoutUser,
+        collection,
+        getDocs,
+        doc,
+        getDoc,
+        addDoc,
+        serverTimestamp,
+      } from "./app.js";
+
+      let myCourseList = [];
+
+      onAuthStateChanged(auth, function (user) {
+        if (!user) return;
+
+        const userRef = doc(db, "users", user.uid);
+        getDoc(userRef).then(function (snap) {
+          if (snap.exists()) {
+            document.getElementById("studentName").textContent =
+              snap.data().name;
+          }
+        });
+
+        loadTodaySchedule(user.uid);
+        loadAttendanceSummary(user.uid);
+        loadCoursesForAbsenceForm(user.uid);
+      });
+
+      function loadTodaySchedule(uid) {
+        const coursesRef = collection(db, "courses");
+        getDocs(coursesRef).then(function (courseSnap) {
+          const myCourseIds = [];
+          const courseNameMap = {};
+
+          courseSnap.forEach(function (courseDoc) {
+            const data = courseDoc.data();
+            courseNameMap[courseDoc.id] = data.name || courseDoc.id;
+            const ids = data.studentIds || [];
+            if (ids.indexOf(uid) !== -1) {
+              myCourseIds.push(courseDoc.id);
+            }
+          });
+
+          const schedulesRef = collection(db, "schedules");
+          getDocs(schedulesRef).then(function (scheduleSnap) {
+            const days = [
+              "Sunnuntai",
+              "Maanantai",
+              "Tiistai",
+              "Keskiviikko",
+              "Torstai",
+              "Perjantai",
+              "Lauantai",
+            ];
+            const todayName = days[new Date().getDay()];
+
+            const list = document.getElementById("todaySchedule");
+            list.innerHTML = "";
+            let count = 0;
+
+            scheduleSnap.forEach(function (docSnap) {
+              const d = docSnap.data();
+              if (myCourseIds.indexOf(d.courseId) === -1) return;
+              if (d.dayOfWeek !== todayName) return;
+
+              const li = document.createElement("li");
+              li.textContent =
+                d.startTime +
+                "–" +
+                d.endTime +
+                " – " +
+                courseNameMap[d.courseId] +
+                " (" +
+                d.room +
+                ")";
+              list.appendChild(li);
+              count = count + 1;
+            });
+
+            if (count === 0) {
+              list.innerHTML = "<li>Ei tunteja tänään.</li>";
+            }
+          });
+        });
+      }
+
+      function loadAttendanceSummary(uid) {
+        const coursesRef = collection(db, "courses");
+        getDocs(coursesRef).then(function (courseSnap) {
+          const myCourseIds = [];
+          courseSnap.forEach(function (courseDoc) {
+            const ids = courseDoc.data().studentIds || [];
+            if (ids.indexOf(uid) !== -1) {
+              myCourseIds.push(courseDoc.id);
+            }
+          });
+
+          if (myCourseIds.length === 0) {
+            document.getElementById("attendanceSummary").textContent =
+              "Sinua ei ole vielä lisätty millekään kurssille.";
+            return;
+          }
+
+          let total = 0;
+          let present = 0;
+          const promises = [];
+
+          myCourseIds.forEach(function (courseId) {
+            const datesRef = collection(db, "attendance", courseId, "dates");
+            const p = getDocs(datesRef).then(function (dateSnap) {
+              dateSnap.forEach(function (dateDoc) {
+                total = total + 1;
+                const list = dateDoc.data().presentStudents || [];
+                if (list.indexOf(uid) !== -1) {
+                  present = present + 1;
+                }
+              });
+            });
+            promises.push(p);
+          });
+
+          Promise.all(promises).then(function () {
+            const percent =
+              total === 0 ? 0 : Math.round((present / total) * 100);
+            document.getElementById("attendanceSummary").textContent =
+              "Olet ollut paikalla " +
+              present +
+              "/" +
+              total +
+              " tunnilla (" +
+              percent +
+              " %).";
+          });
+        });
+      }
+
+      function loadCoursesForAbsenceForm(uid) {
+        const coursesRef = collection(db, "courses");
+        getDocs(coursesRef).then(function (courseSnap) {
+          const select = document.getElementById("absenceCourseSelect");
+          select.innerHTML = "";
+          myCourseList = [];
+
+          courseSnap.forEach(function (courseDoc) {
+            const data = courseDoc.data();
+            const ids = data.studentIds || [];
+            if (ids.indexOf(uid) !== -1) {
+              myCourseList.push({
+                id: courseDoc.id,
+                name: data.name || courseDoc.id,
+              });
+              const option = document.createElement("option");
+              option.value = courseDoc.id;
+              option.textContent = data.name || courseDoc.id;
+              select.appendChild(option);
+            }
+          });
+
+          if (myCourseList.length === 0) {
+            const option = document.createElement("option");
+            option.value = "";
+            option.textContent = "Ei kursseja";
+            select.appendChild(option);
+          }
+        });
+      }
+
+      document
+        .getElementById("absenceSubmitBtn")
+        .addEventListener("click", function () {
+          if (!auth.currentUser) return;
+          const courseId = document.getElementById("absenceCourseSelect").value;
+          const date = document.getElementById("absenceDateInput").value;
+          const reason = document.getElementById("absenceReasonInput").value;
+          const msg = document.getElementById("absenceMessage");
+
+          if (!courseId || !date || !reason) {
+            msg.textContent = "Täytä kaikki kentät.";
+            return;
+          }
+
+          addDoc(collection(db, "absenceRequests"), {
+            studentId: auth.currentUser.uid,
+            courseId: courseId,
+            date: date,
+            reason: reason,
+            status: "pending",
+            createdAt: serverTimestamp(),
+          })
+            .then(function () {
+              msg.textContent = "Ilmoitus lähetetty opettajalle.";
+              document.getElementById("absenceDateInput").value = "";
+              document.getElementById("absenceReasonInput").value = "";
+            })
+            .catch(function (err) {
+              console.error(err);
+              msg.textContent = "Virhe: " + err.message;
+            });
+        });
+
+      document
+        .getElementById("logoutBtn")
+        .addEventListener("click", function () {
+          logoutUser();
+        });
+    </script>
+  </body>
+</html>

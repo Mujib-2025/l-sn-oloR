@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="fi">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Lukujärjestys</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Lukujärjestys</h1>
+      <div>
+        <a href="student.html" class="button">Etusivu</a>
+        <a href="attendance.html" class="button">Läsnäolot</a>
+        <button id="logoutBtn">Kirjaudu ulos</button>
+      </div>
+    </header>
+
+    <main>
+      <table id="scheduleTable">
+        <thead>
+          <tr>
+            <th>Kurssi</th>
+            <th>Päivä</th>
+            <th>Alkaa</th>
+            <th>Loppuu</th>
+            <th>Luokka</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </main>
+
+    <script type="module">
+      import {
+        auth,
+        db,
+        onAuthStateChanged,
+        logoutUser,
+        collection,
+        getDocs,
+      } from "./app.js";
+
+      onAuthStateChanged(auth, function (user) {
+        if (!user) return;
+        loadFullSchedule(user.uid);
+      });
+
+      function loadFullSchedule(uid) {
+        const coursesRef = collection(db, "courses");
+        getDocs(coursesRef).then(function (courseSnap) {
+          const myCourseIds = [];
+          const courseNameMap = {};
+
+          courseSnap.forEach(function (courseDoc) {
+            const data = courseDoc.data();
+            courseNameMap[courseDoc.id] = data.name || courseDoc.id;
+            const ids = data.studentIds || [];
+            if (ids.indexOf(uid) !== -1) {
+              myCourseIds.push(courseDoc.id);
+            }
+          });
+
+          const schedulesRef = collection(db, "schedules");
+          getDocs(schedulesRef).then(function (schedSnap) {
+            const tbody = document.querySelector("#scheduleTable tbody");
+            tbody.innerHTML = "";
+            let count = 0;
+
+            schedSnap.forEach(function (docSnap) {
+              const d = docSnap.data();
+              if (myCourseIds.indexOf(d.courseId) === -1) return;
+
+              const row = document.createElement("tr");
+              const cell1 = document.createElement("td");
+              cell1.textContent = courseNameMap[d.courseId];
+              const cell2 = document.createElement("td");
+              cell2.textContent = d.dayOfWeek;
+              const cell3 = document.createElement("td");
+              cell3.textContent = d.startTime;
+              const cell4 = document.createElement("td");
+              cell4.textContent = d.endTime;
+              const cell5 = document.createElement("td");
+              cell5.textContent = d.room;
+
+              row.appendChild(cell1);
+              row.appendChild(cell2);
+              row.appendChild(cell3);
+              row.appendChild(cell4);
+              row.appendChild(cell5);
+              tbody.appendChild(row);
+              count = count + 1;
+            });
+
+            if (count === 0) {
+              tbody.innerHTML =
+                "<tr><td colspan='5'>Ei lukujärjestystä.</td></tr>";
+            }
+          });
+        });
+      }
+
+      document
+        .getElementById("logoutBtn")
+        .addEventListener("click", function () {
+          logoutUser();
+        });
+    </script>
+  </body>
+</html>
